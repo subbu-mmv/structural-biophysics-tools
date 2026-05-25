@@ -18,8 +18,22 @@ Currently supports:
 
 ## Installation
 
+Clone the repository:
+
 ```bash
-cd plate_reader_tools/
+git clone https://github.com/subbu-mmv/structural-biophysics-tools.git
+cd structural-biophysics-tools/plate_reader_tools/
+```
+
+Install in editable mode (recommended for development and custom workflows):
+
+```bash
+pip install -e .
+```
+
+Or install normally:
+
+```bash
 pip install .
 ```
 
