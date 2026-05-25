@@ -1,0 +1,10 @@
+LICENSE
+README.md
+pyproject.toml
+plate_reader_tools/__init__.py
+plate_reader_tools/reader.py
+plate_reader_tools/spectramax_id3.py
+plate_reader_tools.egg-info/PKG-INFO
+plate_reader_tools.egg-info/SOURCES.txt
+plate_reader_tools.egg-info/dependency_links.txt
+plate_reader_tools.egg-info/top_level.txt

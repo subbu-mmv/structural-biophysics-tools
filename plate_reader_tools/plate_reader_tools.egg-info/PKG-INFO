@@ -1,0 +1,23 @@
+Metadata-Version: 2.4
+Name: plate_reader_tools
+Version: 0.1.0
+Summary: Utilities for plate-reader data processing and visualization
+Author-email: Subbarao MMV <mohanmopidevi@gmail.com>
+Requires-Python: >=3.9
+Description-Content-Type: text/markdown
+License-File: LICENSE
+Dynamic: license-file
+
+# plate_reader_tools
+
+Utilities for reading, processing, and plotting plate-reader datasets.
+
+Currently supports:
+- SpectraMax iD3
+
+Features:
+- Well selection syntax
+- Buffer subtraction
+- Mean/std calculation
+- Plate visualization
+- Sample plotting

@@ -1,0 +1,7 @@
+pandas
+Gooey
+
+
+# Developed and tested with:
+# pandas==2.0.3
+# Gooey==1.0.8.1
