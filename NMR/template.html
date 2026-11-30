@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Interactive Bruker Parameter Viewer</title>
+    <style>
+        body { font-family: system-ui, -apple-system, sans-serif; margin: 20px; color: #333; }
+        .control-panel { background: #f4f6f8; padding: 12px 15px; border-radius: 8px; margin-bottom: 12px; border: 1px solid #ddd; }
+        .control-panel h4 { margin: 0 0 8px 0; font-size: 13px; text-transform: uppercase; color: #555; letter-spacing: 0.4px; }
+        
+        .checkbox-group { display: flex; flex-wrap: wrap; gap: 14px; }
+        .checkbox-group label, .file-group-row label { cursor: pointer; user-select: none; font-size: 13px; }
+        
+        /* Parameter File Group Rows */
+        .file-group-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 6px; }
+        .file-group-row:last-child { margin-bottom: 0; }
+        .file-group-master { font-weight: 700; min-width: 90px; color: #2c3e50; }
+        .file-group-divider { color: #aaa; font-family: monospace; }
+        
+        .filter-row { display: flex; gap: 25px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+        .pattern-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+        .pattern-row label { min-width: 155px; font-size: 13px; }
+        input[type="text"] { padding: 5px 9px; border: 1px solid #ccc; border-radius: 4px; width: 380px; font-family: monospace; font-size: 13px; }
+        .hint { font-size: 12px; color: #666; }
+        
+        /* Scroll wrapper for wide 30-40 column tables */
+        #table-container { overflow-x: auto; max-width: 100%; max-height: 78vh; border: 1px solid #ddd; }
+        
+        /* Auto-fit column widths with compact padding */
+        table { border-collapse: collapse; width: auto; font-size: 13px; }
+        th, td { 
+            border: 1px solid #ddd; 
+            padding: 3px 6px; 
+            text-align: left; 
+            white-space: nowrap; 
+        }
+        th { background-color: #2c3e50; color: white; position: sticky; top: 0; z-index: 2; }
+        
+        /* Keep File & Parameter index columns visible during horizontal scroll */
+        th:nth-child(1), td:nth-child(1) { position: sticky; left: 0; z-index: 1; background-color: #eef2f5; font-weight: 600; }
+        th:nth-child(2), td:nth-child(2) { position: sticky; left: 62px; z-index: 1; background-color: #f7f9fa; font-weight: 500; }
+        th:nth-child(1), th:nth-child(2) { background-color: #1a252f; z-index: 3; }
+
+        tr:nth-child(even) td { background-color: #fafafa; }
+        tr:nth-child(even) td:nth-child(1) { background-color: #e6ebf0; }
+        tr:nth-child(even) td:nth-child(2) { background-color: #f0f3f6; }
+
+        tr.priority-row td { background-color: #fff8dc !important; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+    <!-- DIV BLOCK 1: Experiment Columns Multi-Select -->
+    <div class="control-panel">
+        <h4>1. Select Experiments (Columns)</h4>
+        <div id="column-toggles" class="checkbox-group"></div>
+    </div>
+
+    <!-- DIV BLOCK 2: Parameter Files Grouped Multi-Select -->
+    <div class="control-panel">
+        <h4>2. Select Parameter Files</h4>
+        <div id="file-toggles"></div>
+    </div>
+
+    <!-- DIV BLOCK 3: Row Conditions & Priority/Exclude Patterns -->
+    <div class="control-panel">
+        <h4>3. Row Filters &amp; Priority</h4>
+        <div class="filter-row">
+            <div>
+                <label><input type="radio" name="rowFilter" value="all" onchange="renderTable()"> All Parameters</label>
+                <label style="margin-left: 12px;"><input type="radio" name="rowFilter" checked value="diff" onchange="renderTable()"> Differences Only</label>
+            </div>
+        </div>
+        <div class="pattern-row">
+            <label for="priority-input"><strong>Priority Patterns:</strong></label>
+            <input type="text" id="priority-input" placeholder="e.g. !DATE, CNST*, ACQUS.TD, ^PULPROG$" oninput="renderTable()">
+            <span class="hint">Supports <code>FILE.PARAM</code>, wildcards <code>*</code>, regex, and <code>!</code> prefix to force-show identical rows</span>
+        </div>
+        <div class="pattern-row" style="margin-bottom: 0;">
+            <label for="exclude-input"><strong>Exclude Patterns:</strong></label>
+            <input type="text" id="exclude-input" value="YMIN_*, YMAX_*, S_DEV, _comments*, _coreheader*" placeholder="e.g. YMIN_*, ACQU.TEMP_*" oninput="renderTable()">
+            <span class="hint">Priority patterns override Exclude</span>
+        </div>
+    </div>
+
+    <!-- TABLE CONTAINER -->
+    <div id="table-container"></div>
+
+    <script>
+        // Data injected by Python (with standalone fallback sample data)
+        const rawData = typeof __DATA_PLACEHOLDER__ !== 'undefined' ? __DATA_PLACEHOLDER__ : [
+            {"File": "acqus", "Parameter": "DATE", "col_0": "2026-11-30 10:00", "col_1": "2026-11-30 10:00"},
+            {"File": "acqus", "Parameter": "CNST1", "col_0": 15.0, "col_1": 18.5},
+            {"File": "acqu",  "Parameter": "CNST1", "col_0": 15.0, "col_1": 15.0},
+            {"File": "procs", "Parameter": "SI", "col_0": 2048, "col_1": 4096}
+        ];
+
+        const allColumns = typeof __COLUMNS_PLACEHOLDER__ !== 'undefined' ? __COLUMNS_PLACEHOLDER__ : [
+            {"key": "col_0", "label": "100mM", "path": "100/pdata/1", "checkbox": "100mM (100/pdata/1)"},
+            {"key": "col_1", "label": "101/pdata/1", "path": "101/pdata/1", "checkbox": "101/pdata/1"}
+        ];
+
+        const allFiles = typeof __FILES_PLACEHOLDER__ !== 'undefined' ? __FILES_PLACEHOLDER__ : ["acqus", "acqu", "procs"];
+
+        const initialState = typeof __INITIAL_STATE_PLACEHOLDER__ !== 'undefined' ? __INITIAL_STATE_PLACEHOLDER__ : {
+            selectedFiles: allFiles,
+            priorityInput: "",
+            filterMode: "diff"
+        };
+
+        const fileCol = "File";
+        const paramCol = "Parameter";
+
+        // Map internal column key -> clean table header label
+        const colLabelMap = Object.fromEntries(allColumns.map(c => [c.key, c.label]));
+
+        // Apply initial CLI state to inputs
+        document.getElementById('priority-input').value = initialState.priorityInput || "";
+        const initialRadio = document.querySelector(`input[name="rowFilter"][value="${initialState.filterMode || 'all'}"]`);
+        if (initialRadio) initialRadio.checked = true;
+
+        // 1. Initialize Experiment Column Checkboxes (shows "label (path)" if label exists, else "path")
+        const toggleContainer = document.getElementById('column-toggles');
+        allColumns.forEach(colObj => {
+            const label = document.createElement('label');
+            label.title = colObj.path;
+            label.innerHTML = `<input type="checkbox" value="${colObj.key}" checked onchange="renderTable()"> ${colObj.checkbox}`;
+            toggleContainer.appendChild(label);
+        });
+
+        // 2. Initialize Grouped Parameter File Checkboxes (Status vs. Current)
+        const fileContainer = document.getElementById('file-toggles');
+        const initialFileSet = new Set(initialState.selectedFiles || allFiles);
+        const statusFiles = allFiles.filter(f => f.toLowerCase().endsWith('s'));
+        const currentFiles = allFiles.filter(f => !f.toLowerCase().endsWith('s'));
+
+        function buildFileGroup(groupId, groupLabel, filesList) {
+            if (filesList.length === 0) return;
+            const row = document.createElement('div');
+            row.className = 'file-group-row';
+
+            const masterId = `master-${groupId}`;
+            let html = `<label class="file-group-master"><input type="checkbox" id="${masterId}" onchange="toggleFileGroup('${groupId}', this.checked)"> ${groupLabel}</label>`;
+            html += `<span class="file-group-divider">-----</span>`;
+
+            filesList.forEach(f => {
+                const checkedAttr = initialFileSet.has(f) ? 'checked' : '';
+                html += `<label><input type="checkbox" class="file-cb group-${groupId}" value="${f}" ${checkedAttr} onchange="syncMasterCheckbox('${groupId}'); renderTable();"> ${f}</label>`;
+            });
+
+            row.innerHTML = html;
+            fileContainer.appendChild(row);
+            syncMasterCheckbox(groupId);
+        }
+
+        buildFileGroup('status', 'Status', statusFiles);
+        buildFileGroup('current', 'Current', currentFiles);
+
+        function toggleFileGroup(groupId, isChecked) {
+            document.querySelectorAll(`.group-${groupId}`).forEach(cb => cb.checked = isChecked);
+            renderTable();
+        }
+
+        function syncMasterCheckbox(groupId) {
+            const items = Array.from(document.querySelectorAll(`.group-${groupId}`));
+            const master = document.getElementById(`master-${groupId}`);
+            if (!master || items.length === 0) return;
+            const checkedCount = items.filter(cb => cb.checked).length;
+            master.checked = checkedCount === items.length;
+            master.indeterminate = checkedCount > 0 && checkedCount < items.length;
+        }
+
+        // Helper: Build a single case-insensitive RegExp from wildcard/regex string
+        function compileSingleRegex(patternStr) {
+            const regexReady = patternStr.replace(/(?<!\.)\*/g, '.*');
+            try {
+                return new RegExp(`^${regexReady}$`, 'i');
+            } catch (e) {
+                const escaped = patternStr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                return new RegExp(escaped, 'i');
+            }
+        }
+
+        // Helper: Parse comma-separated rules supporting optional '!' and optional 'FILE.PARAM'
+        function parsePatterns(inputStr, allowForcePrefix = false) {
+            return inputStr
+                .split(',')
+                .map(s => s.trim())
+                .filter(s => s.length > 0)
+                .map(rawPattern => {
+                    let forceShow = false;
+                    let pattern = rawPattern;
+
+                    if (allowForcePrefix && pattern.startsWith('!')) {
+                        forceShow = true;
+                        pattern = pattern.slice(1).trim();
+                    }
+
+                    if (!pattern) return null;
+
+                    let fileRegex = null;
+                    let paramPattern = pattern;
+
+                    // Split on first '.' to distinguish FILE.PARAM (e.g. ACQUS.CNST*) from PARAM (e.g. CNST*)
+                    const dotIdx = pattern.indexOf('.');
+                    if (dotIdx !== -1) {
+                        const filePart = pattern.slice(0, dotIdx).trim();
+                        paramPattern = pattern.slice(dotIdx + 1).trim();
+                        if (filePart) {
+                            fileRegex = compileSingleRegex(filePart);
+                        }
+                    }
+
+                    if (!paramPattern) return null;
+                    const paramRegex = compileSingleRegex(paramPattern);
+
+                    return { fileRegex, paramRegex, forceShow };
+                })
+                .filter(Boolean);
+        }
+
+        function matchesRule(rule, fileVal, paramVal) {
+            const fileOk = rule.fileRegex ? rule.fileRegex.test(fileVal) : true;
+            return fileOk && rule.paramRegex.test(paramVal);
+        }
+
+        // 3. Main Render Function
+        function renderTable() {
+            const selectedColKeys = Array.from(document.querySelectorAll('#column-toggles input:checked')).map(cb => cb.value);
+            const selectedFiles = new Set(Array.from(document.querySelectorAll('.file-cb:checked')).map(cb => cb.value));
+            const filterMode = document.querySelector('input[name="rowFilter"]:checked').value;
+            
+            const priorityRules = parsePatterns(document.getElementById('priority-input').value, true);
+            const excludeRules = parsePatterns(document.getElementById('exclude-input').value, false);
+
+            // 1. Filter by active parameter files first
+            let activeRows = rawData.filter(row => selectedFiles.has(String(row[fileCol])));
+
+            // 2. Evaluate priority, exclusion, and uniqueness across selected experiment columns
+            let processedRows = activeRows.map(row => {
+                const fileVal = String(row[fileCol]);
+                const paramVal = String(row[paramCol]);
+                
+                const priorityRank = priorityRules.findIndex(rule => matchesRule(rule, fileVal, paramVal));
+                const isPriority = priorityRank !== -1;
+                const forcePriorityShow = isPriority && priorityRules[priorityRank].forceShow;
+
+                const isExcluded = excludeRules.some(rule => matchesRule(rule, fileVal, paramVal));
+
+                const visibleValues = selectedColKeys.map(colKey => row[colKey]);
+                const uniqueCount = new Set(visibleValues).size;
+
+                return { data: row, isPriority, priorityRank, forcePriorityShow, isExcluded, uniqueCount };
+            });
+
+            // 3. Apply row visibility filters
+            processedRows = processedRows.filter(item => {
+                if (item.forcePriorityShow) return true;
+                if (!item.isPriority && item.isExcluded) return false;
+                if (filterMode === 'diff') return item.uniqueCount > 1;
+                return true;
+            });
+
+            // 4. Sort: Priority rows first (in pattern order), preserving original MultiIndex order for the rest
+            processedRows.sort((a, b) => {
+                if (a.isPriority && b.isPriority) return a.priorityRank - b.priorityRank;
+                if (a.isPriority) return -1;
+                if (b.isPriority) return 1;
+                return 0;
+            });
+
+            // 5. Build HTML Table with 2-level index (File, Parameter) and clean column labels
+            let html = '<table><thead><tr>';
+            html += `<th>${fileCol}</th><th>${paramCol}</th>`;
+            selectedColKeys.forEach(colKey => html += `<th>${colLabelMap[colKey]}</th>`);
+            html += '</tr></thead><tbody>';
+
+            processedRows.forEach(item => {
+                const rowClass = item.isPriority ? ' class="priority-row"' : '';
+                html += `<tr${rowClass}>`;
+                html += `<td>${item.data[fileCol]}</td>`;
+                html += `<td>${item.data[paramCol]}</td>`;
+                selectedColKeys.forEach(colKey => {
+                    const val = item.data[colKey];
+                    html += `<td>${val !== null && val !== undefined ? val : ''}</td>`;
+                });
+                html += '</tr>';
+            });
+
+            html += '</tbody></table>';
+            document.getElementById('table-container').innerHTML = html;
+        }
+
+        // Initial render on page load
+        renderTable();
+    </script>
+</body>
+</html>
